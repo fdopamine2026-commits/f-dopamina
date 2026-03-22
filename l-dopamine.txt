@@ -1,0 +1,1227 @@
+import { useEffect, useState } from "react";
+import { useParams, useNavigate } from "react-router-dom";
+import StarField from "@/components/StarField";
+import { Button } from "@/components/ui/button";
+import { useTimer } from "@/hooks/useTimer";
+import { challenges } from "@/data/challenges";
+import { completeChallenge } from "@/utils/progressStorage";
+import { ArrowLeft, Play, Pause, RotateCcw, Sparkles, AlertCircle } from "lucide-react";
+
+type ChallengeState = "idle" | "running" | "paused" | "completed";
+
+export default function ChallengeDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const [state, setState] = useState<ChallengeState>("idle");
+  const [showReward, setShowReward] = useState(false);
+
+  const challenge = challenges.find((c) => c.id === Number(id));
+
+  const { timeLeft, isRunning, isComplete, progress, start, pause, reset, formatTime } = useTimer({
+    duration: challenge?.duration || 60,
+    onComplete: () => {
+      setState("completed");
+      completeChallenge();
+      setTimeout(() => setShowReward(true), 500);
+    },
+  });
+
+  if (!challenge) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <p className="text-muted-foreground">Reto no encontrado</p>
+      </div>
+    );
+  }
+
+  const handleStart = () => { setState("running"); start(); };
+  const handlePause = () => { setState("paused"); pause(); };
+  const handleResume = () => { setState("running"); start(); };
+  const handleReset = () => { setState("idle"); setShowReward(false); reset(); };
+
+  const circumference = 2 * Math.PI * 120;
+  const strokeDashoffset = circumference * (1 - progress);
+
+  return (
+    <div className="min-h-screen bg-background relative overflow-hidden">
+      <StarField count={40} />
+
+      <header className="relative z-10 flex items-center gap-4 p-4">
+        <button
+          onClick={() => navigate("/challenges")}
+          className="w-10 h-10 rounded-full bg-card/60 backdrop-blur-sm border border-border/50 flex items-center justify-center text-foreground hover:bg-card transition-colors"
+        >
+          <ArrowLeft className="w-5 h-5" />
+        </button>
+        <div>
+          <p className="text-xs text-muted-foreground uppercase tracking-wide">Nivel {challenge.id}</p>
+          <h1 className="text-lg font-bold text-foreground">{challenge.title}</h1>
+        </div>
+      </header>
+
+      <main className="relative z-10 flex flex-col items-center justify-center px-6 py-8">
+        <div className="relative mb-8">
+          <svg width="280" height="280" className="transform -rotate-90">
+            <circle cx="140" cy="140" r="120" fill="none" stroke="hsl(var(--muted))" strokeWidth="8" />
+            <circle cx="140" cy="140" r="120" fill="none" stroke="url(#timerGradient)" strokeWidth="8"
+                    strokeLinecap="round" strokeDasharray={circumference} strokeDashoffset={strokeDashoffset}
+                    className="transition-all duration-1000 ease-linear" />
+            <defs>
+              <linearGradient id="timerGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="hsl(175, 85%, 50%)" />
+                <stop offset="50%" stopColor="hsl(270, 60%, 55%)" />
+                <stop offset="100%" stopColor="hsl(320, 70%, 55%)" />
+              </linearGradient>
+            </defs>
+          </svg>
+          <div className="absolute inset-0 flex flex-col items-center justify-center">
+            {isComplete ? (
+              <div className="text-center animate-float">
+                <span className="text-6xl mb-2 block">{challenge.reward.emoji}</span>
+                <p className="text-sm text-primary font-medium">¡Completado!</p>
+              </div>
+            ) : (
+              <>
+                <span className="text-5xl font-bold text-foreground tabular-nums">{formatTime(timeLeft)}</span>
+                <span className="text-sm text-muted-foreground mt-2">
+                  {state === "running" ? "En progreso..." : state === "paused" ? "En pausa" : "Listo para empezar"}
+                </span>
+              </>
+            )}
+          </div>
+          {isRunning && <div className="absolute inset-0 rounded-full bg-primary/10 blur-3xl animate-pulse" />}
+        </div>
+
+        {state === "idle" && (
+          <div className="w-full max-w-sm mb-8 space-y-4">
+            <div className="bg-card/60 backdrop-blur-sm rounded-2xl p-5 border border-border/50">
+              <p className="text-foreground leading-relaxed">{challenge.description}</p>
+            </div>
+            <div className="bg-primary/10 rounded-xl p-4 border border-primary/20">
+              <div className="flex items-start gap-3">
+                <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center flex-shrink-0">
+                  <Sparkles className="w-4 h-4 text-primary" />
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-foreground mb-1">Consejo</p>
+                  <p className="text-sm text-muted-foreground">{challenge.tip}</p>
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center justify-center gap-3 py-2">
+              <span className="text-2xl">{challenge.reward.emoji}</span>
+              <span className="text-sm text-muted-foreground">
+                Recompensa: <span className="text-foreground font-medium">{challenge.reward.name}</span>
+              </span>
+            </div>
+          </div>
+        )}
+
+        {(state === "running" || state === "paused") && (
+          <div className="w-full max-w-sm mb-8">
+            <div className="bg-amber-500/10 rounded-xl p-4 border border-amber-500/20">
+              <div className="flex items-start gap-3">
+                <AlertCircle className="w-5 h-5 text-amber-500 flex-shrink-0 mt-0.5" />
+                <p className="text-sm text-amber-200/80">Mantén la app abierta. Si sales, el reto se reiniciará.</p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="flex flex-col items-center gap-4 w-full max-w-sm">
+          {state === "idle" && (
+            <Button onClick={handleStart} size="lg"
+                    className="w-full h-14 text-lg font-semibold bg-gradient-to-r from-primary to-cyan-400 hover:from-primary/90 hover:to-cyan-400/90 text-primary-foreground shadow-lg shadow-primary/30">
+              <Play className="w-5 h-5 mr-2 fill-current" /> Comenzar Reto
+            </Button>
+          )}
+          {state === "running" && (
+            <Button onClick={handlePause} size="lg" variant="outline"
+                    className="w-full h-14 text-lg font-semibold border-primary/50 text-primary hover:bg-primary/10">
+              <Pause className="w-5 h-5 mr-2" /> Pausar
+            </Button>
+          )}
+          {state === "paused" && (
+            <div className="flex gap-3 w-full">
+              <Button onClick={handleResume} size="lg"
+                      className="flex-1 h-14 text-lg font-semibold bg-gradient-to-r from-primary to-cyan-400 text-primary-foreground">
+                <Play className="w-5 h-5 mr-2 fill-current" /> Continuar
+              </Button>
+              <Button onClick={handleReset} size="lg" variant="outline" className="h-14 px-4">
+                <RotateCcw className="w-5 h-5" />
+              </Button>
+            </div>
+          )}
+          {state === "completed" && (
+            <div className="space-y-3 w-full">
+              <Button onClick={() => navigate("/challenges")} size="lg"
+                      className="w-full h-14 text-lg font-semibold bg-gradient-to-r from-cosmic-gold to-amber-500 text-primary-foreground shadow-lg">
+                <Sparkles className="w-5 h-5 mr-2" /> Volver al Mapa
+              </Button>
+              <Button onClick={handleReset} size="lg" variant="ghost" className="w-full text-muted-foreground">
+                <RotateCcw className="w-4 h-4 mr-2" /> Repetir Reto
+              </Button>
+            </div>
+          )}
+        </div>
+      </main>
+
+      {showReward && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm animate-in fade-in duration-500">
+          <div className="text-center animate-in zoom-in-50 duration-500">
+            <div className="relative">
+              <span className="text-8xl block mb-6 animate-float">{challenge.reward.emoji}</span>
+              <div className="absolute -top-4 -left-4 text-2xl animate-ping">✨</div>
+              <div className="absolute -top-2 -right-6 text-xl animate-ping">⭐</div>
+              <div className="absolute -bottom-2 -left-6 text-xl animate-ping">💫</div>
+              <div className="absolute -bottom-4 -right-4 text-2xl animate-ping">✨</div>
+            </div>
+            <h2 className="text-2xl font-bold text-foreground mb-2">¡Reto Completado!</h2>
+            <p className="text-lg text-primary font-medium mb-1">{challenge.reward.name}</p>
+            <p className="text-sm text-muted-foreground mb-6">añadido a tu galaxia</p>
+            <Button onClick={() => { setShowReward(false); navigate("/galaxy"); }} size="lg"
+                    className="bg-gradient-to-r from-cosmic-gold to-amber-500 text-primary-foreground">
+              Ver tu Galaxia
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+import { useNavigate } from "react-router-dom";
+import StarField from "@/components/StarField";
+import BottomNav from "@/components/BottomNav";
+import { Rocket } from "lucide-react";
+import { loadProgress } from "@/utils/progressStorage";
+
+export type LevelStatus = "completed" | "available" | "locked";
+
+export default function ChallengesPage() {
+  const navigate = useNavigate();
+  const progress = loadProgress();
+  const completedCount = progress.completedChallenges;
+
+  const levels: { level: number; status: LevelStatus }[] = Array.from({ length: 10 }, (_, i) => {
+    const levelNum = i + 1;
+    if (levelNum <= completedCount) return { level: levelNum, status: "completed" };
+    if (levelNum === completedCount + 1) return { level: levelNum, status: "available" };
+    return { level: levelNum, status: "locked" };
+  });
+
+  const handleLevelClick = (level: number, status: LevelStatus) => {
+    if (status !== "locked") navigate(`/challenge/${level}`);
+  };
+
+  return (
+    <div className="min-h-screen bg-background pb-24">
+      <StarField count={60} />
+      <header className="relative z-10 pt-8 pb-4 px-6">
+        <div className="flex items-center gap-3 mb-2">
+          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center">
+            <Rocket className="w-5 h-5 text-primary-foreground" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold text-foreground">Tu Misión</h1>
+            <p className="text-sm text-muted-foreground">{completedCount} de 10 retos completados</p>
+          </div>
+        </div>
+        <div className="mt-4 h-2 bg-muted rounded-full overflow-hidden">
+          <div className="h-full bg-gradient-to-r from-primary via-secondary to-cosmic-pink rounded-full transition-all duration-500"
+               style={{ width: `${(completedCount / 10) * 100}%` }} />
+        </div>
+      </header>
+
+      <main className="relative z-10 px-6 py-8">
+        <div className="max-w-sm mx-auto">
+          <div className="relative space-y-4">
+            {levels.map((levelData, index) => {
+              const position = index % 2 === 0 ? "left" : "right";
+              const isConnected = levelData.status === "completed" || levelData.status === "available";
+              return (
+                <div key={levelData.level} className="relative">
+                  {/* Mini-stars connector to next level */}
+                  {index < levels.length - 1 && (
+                    <div className="absolute top-full left-1/2 -translate-x-1/2 flex flex-col items-center gap-1 h-4 z-0">
+                      {[0, 1, 2].map((s) => (
+                        <span
+                          key={s}
+                          className={`block text-[6px] leading-none ${
+                            isConnected ? "text-cosmic-gold" : "text-muted-foreground/20"
+                          }`}
+                          style={{ animationDelay: `${s * 0.15}s` }}
+                        >
+                          ✦
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className={`flex ${position === "left" ? "justify-start" : "justify-end"}`}
+                       style={{ paddingLeft: position === "left" ? "0" : "35%", paddingRight: position === "right" ? "0" : "35%" }}>
+                    <button
+                      onClick={() => handleLevelClick(levelData.level, levelData.status)}
+                      disabled={levelData.status === "locked"}
+                      className={`relative w-16 h-16 rounded-full flex items-center justify-center font-bold text-lg transition-all duration-300 ${
+                        levelData.status === "completed"
+                          ? "bg-gradient-to-br from-primary to-cyan-400 text-primary-foreground shadow-lg shadow-primary/40"
+                          : levelData.status === "available"
+                          ? "bg-gradient-to-br from-cosmic-gold to-amber-500 text-primary-foreground shadow-lg shadow-cosmic-gold/40 animate-pulse-glow scale-110"
+                          : "bg-muted/50 text-muted-foreground cursor-not-allowed"
+                      }`}
+                    >
+                      {levelData.status === "completed" ? "✓" : levelData.level}
+                      {levelData.status === "available" && (
+                        <div className="absolute -inset-2 rounded-full border-2 border-cosmic-gold/50 animate-ping" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="flex justify-center mt-12">
+            <div className="text-center">
+              <div className="w-20 h-20 mx-auto rounded-full bg-gradient-to-br from-cosmic-pink/20 to-secondary/20 border-2 border-dashed border-muted flex items-center justify-center">
+                <span className="text-3xl">🌟</span>
+              </div>
+              <p className="mt-2 text-sm text-muted-foreground">Meta final</p>
+            </div>
+          </div>
+        </div>
+      </main>
+      <BottomNav />
+    </div>
+  );
+}
+
+
+
+import { useState, useRef, useEffect } from "react";
+import StarField from "@/components/StarField";
+import BottomNav from "@/components/BottomNav";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Bot, Send, User } from "lucide-react";
+
+interface Message {
+  role: "user" | "bot";
+  content: string;
+}
+
+const PREDEFINED_RESPONSES: Record<string, string> = {
+  dopamina: `**¿Qué es la dopamina fácil?** 🧠\n\nLa dopamina es un neurotransmisor que nos hace sentir placer y motivación. La "dopamina fácil" se refiere a obtener picos de dopamina sin esfuerzo: scrolling infinito en redes, videos cortos, notificaciones constantes...\n\nEl problema es que tu cerebro se acostumbra a estos picos y necesita cada vez más estímulos para sentir lo mismo. Esto reduce tu capacidad de concentración, motivación para tareas "difíciles" y bienestar general.`,
+  sobreestimulacion: `**¿Qué es la sobreestimulación?** ⚡\n\nLa sobreestimulación ocurre cuando tu cerebro recibe más información y estímulos de los que puede procesar. Las pantallas, notificaciones y el multitasking constante sobrecargan tu sistema nervioso.\n\n**Síntomas comunes:**\n- Dificultad para concentrarte\n- Ansiedad o irritabilidad\n- Fatiga mental sin razón aparente\n- Necesidad constante de estímulos nuevos\n- Dificultad para disfrutar actividades "lentas"`,
+  actividades: `**🎯 Actividades para reducir la sobreestimulación:**\n\n1. 🚶 **Caminar sin auriculares** — 20 min al aire libre\n2. 📖 **Leer un libro físico** — 30 min sin interrupciones\n3. 🎨 **Dibujar o pintar** — Expresión creativa sin pantalla\n4. 🧘 **Meditación guiada** — 10 min de respiración consciente\n5. 🌱 **Jardinería** — Conectar con la naturaleza\n6. 🎵 **Escuchar un álbum completo** — Sin hacer otra cosa\n7. ✍️ **Escribir un diario** — Reflexionar sobre tu día\n8. 🍳 **Cocinar una receta nueva** — Concentración activa`,
+  hobbies: `**🌟 Hobbies que nutren tu cerebro sin sobreestimularlo:**\n\n- 🧩 **Puzzles y rompecabezas** — Estimulación cognitiva tranquila\n- 📸 **Fotografía analógica** — Observar el mundo con atención\n- 🎸 **Aprender un instrumento** — Disciplina y creatividad\n- 🏊 **Natación** — Ejercicio meditativo\n- ♟️ **Ajedrez** — Pensamiento estratégico profundo\n- 🪡 **Bordado o punto** — Actividad manual relajante\n- 📝 **Escritura creativa** — Imaginación sin pantalla`,
+  problema: `**⚠️ El problema de la dopamina fácil:**\n\n1. **Tolerancia**: Necesitas cada vez más estímulos para sentir placer\n2. **Desmotivación**: Las tareas normales (estudiar, trabajar, hacer ejercicio) parecen aburridas\n3. **Ansiedad**: Tu cerebro siempre espera el próximo estímulo\n4. **Insomnio**: La luz azul y la activación constante alteran tu sueño\n5. **Aislamiento social**: Prefieres la pantalla a las relaciones reales\n\n**La buena noticia**: Tu cerebro es plástico y puede recuperarse. Con F-dopamine, paso a paso, puedes resetear tu sistema de recompensa. 💪`,
+  detox: `**🧹 ¿Qué es un detox digital?**\n\nUn detox digital es un periodo en el que reduces o eliminas el uso de dispositivos electrónicos y redes sociales. No se trata de odiar la tecnología, sino de **resetear tu relación con ella**.\n\n**Cómo empezar:**\n- Elige un día a la semana sin redes sociales\n- Desactiva notificaciones no esenciales\n- Usa el modo "No molestar" durante las comidas\n- Deja el móvil fuera del dormitorio por las noches`,
+  sueño: `**😴 Pantallas y sueño:**\n\nLa luz azul de las pantallas suprime la melatonina, la hormona del sueño. Usar el móvil antes de dormir puede:\n\n- Retrasar el inicio del sueño 30-60 min\n- Reducir la calidad del sueño profundo\n- Provocar despertares nocturnos\n\n**Consejos:**\n- 📵 Sin pantallas 1h antes de dormir\n- 📚 Sustituye el scroll por lectura\n- 🌙 Usa filtro de luz azul si es necesario\n- ⏰ Mantén horarios regulares de sueño`,
+  concentracion: `**🎯 Mejora tu concentración:**\n\nLa sobreestimulación digital reduce tu capacidad de atención sostenida. Tu cerebro se entrena para buscar novedades cada pocos segundos.\n\n**Técnicas para recuperarla:**\n1. ⏱️ **Técnica Pomodoro** — 25 min trabajo + 5 min descanso\n2. 🚫 **Bloquea distracciones** — Usa apps como Forest o Focus\n3. 📝 **Una tarea a la vez** — El multitasking es un mito\n4. 🧘 **Meditación diaria** — 10 min mejoran el enfoque\n5. 📖 **Lee 20 min al día** — Entrena la atención prolongada`,
+  ansiedad: `**😰 Ansiedad digital:**\n\nLa conexión constante genera un estado de alerta permanente. Tu cerebro siempre espera la próxima notificación, like o mensaje.\n\n**Señales de alarma:**\n- Revisar el móvil cada pocos minutos sin motivo\n- Ansiedad cuando no tienes el teléfono cerca\n- FOMO (miedo a perderte algo)\n- Compararte constantemente con otros en redes\n\n**Soluciones:**\n- Establece horarios para revisar redes (ej: 3 veces al día)\n- Desactiva contadores de likes\n- Haz una limpieza de cuentas que sigues\n- Practica la gratitud diaria`,
+  redes: `**📱 Redes sociales y tu cerebro:**\n\nLas redes están diseñadas por ingenieros para maximizar tu tiempo en pantalla. Usan:\n\n- **Scroll infinito**: No hay punto de parada natural\n- **Notificaciones variables**: Como una máquina tragaperras\n- **Validación social**: Likes = dopamina\n- **Contenido personalizado**: Algoritmos que te conocen mejor que tú\n\n**No eres débil por engancharte** — están diseñadas para eso. Pero puedes tomar el control con límites conscientes.`,
+  cerebro: `**🧠 Cómo funciona tu cerebro con las pantallas:**\n\nTu cerebro tiene un "sistema de recompensa" basado en dopamina. Cuando algo te gusta (comida, logros, conexión social), libera dopamina y quieres repetirlo.\n\n**El problema digital:**\n- Las apps dan recompensas constantes e impredecibles\n- Tu cerebro se adapta y necesita más estímulos\n- Las actividades "normales" parecen aburridas en comparación\n- Se reduce la materia gris en áreas de autocontrol\n\n**La neuroplasticidad** permite revertir esto con práctica y nuevos hábitos.`,
+  ejercicio: `**🏃 Ejercicio vs. Dopamina fácil:**\n\nEl ejercicio físico es una de las formas más efectivas de "resetear" tu sistema de dopamina:\n\n- Libera **endorfinas** (bienestar natural)\n- Aumenta **BDNF** (factor de crecimiento cerebral)\n- Mejora la **concentración** durante horas después\n- Reduce **ansiedad y estrés**\n\n**Empieza pequeño:**\n- 🚶 10 min caminando al día\n- 🧘 Yoga por las mañanas\n- 💃 Baila una canción que te guste\n- 🚴 Bicicleta al trabajo o al instituto`,
+  meditacion: `**🧘 Meditación para principiantes:**\n\nLa meditación es un "gimnasio para la atención". No necesitas experiencia ni equipo especial.\n\n**Guía rápida (5 minutos):**\n1. Siéntate cómodo, cierra los ojos\n2. Respira: 4 seg inhala, 4 seg exhala\n3. Cuando tu mente divague, vuelve a la respiración\n4. No juzgues tus pensamientos, solo obsérvalos\n\n**Apps recomendadas (con moderación):**\n- Headspace, Calm, Insight Timer\n\n**Beneficios comprobados:**\n- Mayor capacidad de concentración\n- Reducción de ansiedad\n- Mejor regulación emocional`,
+  limites: `**⏰ Cómo poner límites digitales:**\n\n1. **Zonas sin móvil**: Comedor, dormitorio, baño\n2. **Horarios de uso**: Define cuándo sí y cuándo no\n3. **Timer de apps**: Usa el control de tiempo del móvil\n4. **Modo avión**: Durante estudio, comidas y antes de dormir\n5. **Respuesta retardada**: No contestes todo al instante\n6. **Día offline**: Un día al mes sin redes\n\n**Recuerda**: Los límites no son castigos, son actos de **autocuidado**. 💚`,
+  autoestima: `**💪 Autoestima y redes sociales:**\n\nLas redes muestran versiones editadas de la vida de los demás. Compararte con eso es compararte con una ficción.\n\n**Impacto en la autoestima:**\n- Comparación constante con "vidas perfectas"\n- Búsqueda de validación externa (likes)\n- Distorsión de la imagen corporal por filtros\n- Sentimiento de "no ser suficiente"\n\n**Protégete:**\n- Sigue cuentas que te inspiren, no que te hagan sentir mal\n- Recuerda: nadie publica sus malos momentos\n- Tu valor no se mide en likes\n- Practica afirmaciones positivas offline`,
+  productividad: `**⚡ Productividad sin pantallas:**\n\nIronía: las herramientas digitales que prometen productividad muchas veces la destruyen.\n\n**Métodos analógicos que funcionan:**\n- 📓 **Bullet Journal** — Organización con papel y boli\n- 📋 **Lista de 3** — Solo 3 tareas importantes al día\n- ⏱️ **Time blocking** — Bloques de tiempo sin interrupciones\n- ✅ **Regla de los 2 minutos** — Si tarda menos de 2 min, hazlo ya\n\n**Tip clave**: Empieza el día con la tarea más difícil, antes de mirar el móvil.`,
+  relaciones: `**❤️ Relaciones en la era digital:**\n\nLas pantallas pueden conectarnos con el mundo pero desconectarnos de quienes tenemos al lado.\n\n**Señales de alerta:**\n- Preferir chatear a hablar en persona\n- Usar el móvil durante conversaciones\n- Más tiempo en redes que con amigos/familia\n- Comunicar emociones solo por texto\n\n**Mejora tus conexiones:**\n- 📵 Móviles fuera durante comidas familiares\n- 🤝 Queda con amigos sin publicarlo\n- 👀 Contacto visual durante conversaciones\n- 💌 Escribe una carta a mano a alguien especial`,
+  aburrimiento: `**😐 El aburrimiento es bueno:**\n\n¡Sí, has leído bien! El aburrimiento es una señal de tu cerebro pidiendo creatividad.\n\n**Antes**: Te aburrías → imaginabas, creabas, pensabas\n**Ahora**: Te aburres → coges el móvil → tu cerebro nunca descansa\n\n**Beneficios del aburrimiento:**\n- Estimula la **creatividad**\n- Permite la **introspección**\n- Ayuda a procesar **emociones**\n- Favorece la **planificación**\n\n**Reto**: La próxima vez que te aburras, espera 10 minutos sin coger el móvil. Observa qué pasa en tu mente. 🧠`,
+  habitos: `**🔄 Cómo crear nuevos hábitos:**\n\nReemplazar hábitos digitales requiere estrategia, no solo fuerza de voluntad.\n\n**La regla de las 4 R:**\n1. **Recordatorio**: Pon señales visibles (libro en la mesita)\n2. **Rutina**: La nueva acción (leer en vez de scroll)\n3. **Recompensa**: Algo placentero después (un té, un snack)\n4. **Repetición**: 21 días para empezar, 66 para consolidar\n\n**Trucos:**\n- Sustituye, no elimines (scroll → leer)\n- Empieza ridículamente pequeño (1 página)\n- Celebra cada pequeño logro\n- Ten un compañero de hábitos`,
+  nomofobia: `**📱 Nomofobia: miedo a estar sin móvil**\n\nLa nomofobia (No-Mobile-Phone-Phobia) es la ansiedad que sientes cuando no tienes acceso a tu teléfono.\n\n**¿Te identificas?**\n- Pánico si olvidas el móvil en casa\n- Lo revisas más de 100 veces al día\n- Lo llevas hasta al baño\n- Duermes con él en la mano\n\n**Desensibilización gradual:**\n1. Semana 1: Déjalo en otra habitación 30 min/día\n2. Semana 2: Sal a caminar sin él\n3. Semana 3: Un sábado sin redes\n4. Semana 4: Un día completo offline`,
+  creatividad: `**🎨 Recupera tu creatividad:**\n\nEl consumo pasivo de contenido digital ahoga la creatividad. Tu cerebro se convierte en receptor, no en creador.\n\n**Actividades creativas sin pantalla:**\n- ✏️ Dibujo libre — Sin juzgar el resultado\n- 🎭 Improvisación teatral — Expresión espontánea\n- 🏗️ Construir maquetas — Con cartón, madera, LEGO\n- 🎤 Inventar canciones — Aunque desafines\n- 📖 Escribir cuentos cortos — Deja volar la imaginación\n- 🧶 Macramé o crochet — Creación manual meditativa\n\n**La creatividad es un músculo**: cuanto más la ejercites, más fuerte se hace.`,
+  musica: `**🎵 Música como terapia digital:**\n\nEscuchar música activamente (no de fondo) es una alternativa poderosa al scroll.\n\n**Diferencia clave:**\n- ❌ Música de fondo mientras haces scroll = más estimulación\n- ✅ Escuchar un álbum completo con atención = meditación activa\n\n**Cómo hacerlo:**\n1. Elige un álbum que no conozcas\n2. Siéntate o acuéstate cómodo\n3. Sin móvil, sin hacer nada más\n4. Presta atención a cada instrumento\n5. Nota cómo te hace sentir cada canción\n\n**Géneros recomendados para desconectar:**\nJazz, clásica, ambient, folk acústico, lo-fi`,
+  naturaleza: `**🌿 Naturaleza y bienestar digital:**\n\nPasar tiempo en la naturaleza es el antídoto perfecto a la sobreestimulación digital.\n\n**Estudios demuestran que:**\n- 20 min en naturaleza reducen el cortisol un 20%\n- Caminar por el bosque mejora la memoria un 20%\n- Ver verde reduce la fatiga mental\n- Los sonidos naturales restauran la atención\n\n**Ideas:**\n- 🌄 Amanecer sin móvil una vez por semana\n- 🥾 Senderismo con amigos (sin fotos)\n- 🌊 Sentarte junto al agua y solo escuchar\n- 🌻 Cuidar plantas en casa`,
+  fomo: `**😱 FOMO: Miedo a perderte algo**\n\nFOMO (Fear Of Missing Out) es la ansiedad de que otros están viviendo experiencias mejores que tú.\n\n**Las redes lo potencian porque:**\n- Ves las "mejores versiones" de la vida de otros\n- El algoritmo muestra eventos y fiestas\n- Stories y posts en tiempo real crean urgencia\n\n**Cómo superarlo:**\n- 🧘 Practica JOMO (Joy Of Missing Out) — disfruta de estar donde estás\n- 📵 Silencia stories de personas que te generan ansiedad\n- 📝 Escribe 3 cosas buenas de TU día cada noche\n- 🎯 Enfócate en tus propios objetivos, no en los ajenos`,
+  pantallas_ninos: `**👶 Pantallas y niños/adolescentes:**\n\nLos cerebros jóvenes son especialmente vulnerables a la sobreestimulación digital.\n\n**Recomendaciones por edad:**\n- 0-2 años: Sin pantallas (excepto videollamadas)\n- 2-5 años: Máximo 1h/día, contenido educativo\n- 6-12 años: Límites claros, sin redes sociales\n- 13-17 años: Supervisión activa, diálogo abierto\n\n**Para familias:**\n- Establecer reglas juntos, no impuestas\n- Los padres dan ejemplo (no hipocresía digital)\n- Crear momentos familiares sin pantallas\n- Fomentar actividades al aire libre`,
+  adiccion: `**🔒 ¿Adicción o hábito?**\n\nNo todo uso excesivo es adicción, pero es importante conocer la diferencia.\n\n**Señales de uso problemático:**\n- No puedes reducir el uso aunque quieras\n- Interfiere con estudios, trabajo o relaciones\n- Lo usas para escapar de emociones negativas\n- Sientes abstinencia real sin el móvil\n- Has mentido sobre cuánto tiempo pasas en pantalla\n\n**Si te identificas con 3 o más:**\nNo estás solo/a. Habla con alguien de confianza. Un profesional puede ayudarte.\n\n**Recursos:**\n- Habla con un adulto de confianza\n- Consulta a tu médico o psicólogo\n- Líneas de ayuda juvenil`,
+  multitasking: `**🔀 La mentira del multitasking:**\n\nTu cerebro NO puede hacer dos tareas cognitivas a la vez. Lo que hace es **alternar** rápidamente entre ellas, perdiendo eficiencia.\n\n**Datos reales:**\n- Cambiar entre tareas reduce productividad un **40%**\n- Cada interrupción necesita **23 min** para recuperar el enfoque\n- El multitasking digital reduce el **coeficiente intelectual** temporalmente\n\n**Solución — Monotarea:**\n1. Una pestaña del navegador a la vez\n2. Cierra apps que no uses\n3. Silencia notificaciones durante el trabajo\n4. Bloquea tiempo para una sola cosa`,
+  dopamina_menu: `**🧪 La receta de la dopamina saludable:**\n\nNo toda dopamina es mala. Tu cerebro la necesita. La clave es obtenerla de fuentes **sostenibles**:\n\n**Fuentes de dopamina saludable:**\n- 🏃 Ejercicio físico\n- 🎯 Completar tareas difíciles\n- 🤝 Conexión social real\n- 🎨 Crear algo con tus manos\n- 📖 Aprender cosas nuevas\n- 😂 Reír con amigos\n- 🍎 Alimentación equilibrada\n- ☀️ Exposición al sol\n\n**Fuentes de dopamina tóxica:**\n- 📱 Scroll infinito\n- 🎰 Juegos con recompensas aleatorias\n- 🍬 Azúcar en exceso\n- 👍 Likes y validación online`,
+  tips_manana: `**🌅 Rutina matutina sin pantallas:**\n\nLas primeras horas del día definen tu estado mental. Si empiezas con el móvil, empiezas en modo reactivo.\n\n**Rutina ideal (primeros 60 min):**\n1. ⏰ Despierta con alarma analógica (no el móvil)\n2. 💧 Bebe un vaso de agua\n3. 🧘 5 min de estiramientos o meditación\n4. 📓 Escribe 3 intenciones para el día\n5. 🍳 Desayuna sin pantallas\n6. ☀️ 10 min de luz natural\n\n**Solo después** revisa el móvil, empezando por lo importante (no redes).\n\n**Resultado**: Más energía, mejor humor y mayor productividad todo el día.`,
+  tips_noche: `**🌙 Rutina nocturna para desconectar:**\n\nLas últimas horas del día son cruciales para un buen descanso.\n\n**2 horas antes de dormir:**\n1. 📵 Activa el modo "No molestar"\n2. 🛁 Ducha o baño relajante\n3. 📖 Lee algo ligero (no noticias)\n4. ✍️ Escribe 3 cosas buenas del día\n5. 🎵 Música suave o sonidos naturales\n6. 🫖 Infusión sin cafeína\n\n**Nunca:**\n- Revisar email/redes en la cama\n- Dormir con el móvil al lado\n- Ver contenido estimulante\n\n**Tu habitación = santuario sin pantallas** 🛏️`,
+  estudio: `**📚 Estudiar sin distracciones digitales:**\n\nCada vez que miras el móvil mientras estudias, pierdes hasta 23 minutos de concentración.\n\n**Método anti-distracción:**\n1. 📵 Móvil en modo avión, en otra habitación\n2. ⏱️ Pomodoro: 25 min estudio + 5 min descanso\n3. 🎵 Si necesitas sonido: música sin letra o ruido blanco\n4. 📝 Apuntes a mano (mejor retención que digital)\n5. 🚫 Una sola tarea por bloque\n\n**En el descanso NO cojas el móvil:**\n- Estira, camina, mira por la ventana\n- Bebe agua, come un snack\n- Respira profundo 10 veces`,
+  reto_7_dias: `**🏆 Reto de 7 días — Detox digital progresivo:**\n\n**Día 1**: Sin redes sociales durante las comidas\n**Día 2**: No usar el móvil en la primera hora del día\n**Día 3**: Desactiva todas las notificaciones no esenciales\n**Día 4**: Sin pantallas 2h antes de dormir\n**Día 5**: Sustituye 1h de scroll por una actividad offline\n**Día 6**: Sal a pasear 30 min sin el móvil\n**Día 7**: ¡Día completo sin redes sociales!\n\n**Tip**: Lleva un diario del reto. Anota cómo te sientes cada día. Te sorprenderás de los cambios. 📓`,
+};
+
+const QUICK_OPTIONS = [
+  { label: "¿Qué es la dopamina fácil?", key: "dopamina" },
+  { label: "¿Qué es la sobreestimulación?", key: "sobreestimulacion" },
+  { label: "Sugiéreme actividades", key: "actividades" },
+  { label: "Hobbies recomendados", key: "hobbies" },
+  { label: "¿Cuál es el problema?", key: "problema" },
+  { label: "Detox digital", key: "detox" },
+  { label: "Pantallas y sueño", key: "sueño" },
+  { label: "Mejorar concentración", key: "concentracion" },
+  { label: "Reto 7 días", key: "reto_7_dias" },
+];
+
+function getResponse(input: string): string {
+  const lower = input.toLowerCase();
+  
+  const rules: [RegExp, string][] = [
+    [/dopamina\s+f[áa]cil|dopamina\s+r[áa]pida/, "dopamina"],
+    [/sobreestimul|sobre\s*estimul/, "sobreestimulacion"],
+    [/actividad|hacer|sugier/, "actividades"],
+    [/hobby|hobbie|pasatiempo/, "hobbies"],
+    [/problema|da[ñn]o|peligro/, "problema"],
+    [/detox|desintox/, "detox"],
+    [/sue[ñn]o|dormir|insomnio|descanso/, "sueño"],
+    [/concentra|enfoc|atenci[oó]n|distrac/, "concentracion"],
+    [/ansiedad|ansioso|nervios|estres|estr[eé]s/, "ansiedad"],
+    [/red(es)?\s*social|instagram|tiktok|twitter|facebook/, "redes"],
+    [/cerebro|neurona|neurocien|c[oó]mo funciona/, "cerebro"],
+    [/ejercicio|deporte|gimnasio|correr|caminar/, "ejercicio"],
+    [/medita|mindful|respira/, "meditacion"],
+    [/l[ií]mite|regla|control|tiempo de pantalla/, "limites"],
+    [/autoestima|compar[ao]|imagen|insegur/, "autoestima"],
+    [/productiv|organiz|rendir/, "productividad"],
+    [/relaci[oó]n|amig|famil|pareja/, "relaciones"],
+    [/aburrimiento|aburr/, "aburrimiento"],
+    [/h[aá]bito|costumbre|rutina\s*nueva/, "habitos"],
+    [/nomofobia|sin\s*m[oó]vil|sin\s*tel[eé]fono/, "nomofobia"],
+    [/creativ|imagin|inventar|crear/, "creatividad"],
+    [/m[uú]sica|cancion|album|escuchar/, "musica"],
+    [/naturaleza|bosque|aire\s*libre|monte|playa/, "naturaleza"],
+    [/fomo|perder(me|te)|missing\s*out/, "fomo"],
+    [/ni[ñn]o|adolescen|hijo|menor|infantil/, "pantallas_ninos"],
+    [/adicci[oó]n|adicto|enganchad/, "adiccion"],
+    [/multitask|varias\s*cosas|alternar/, "multitasking"],
+    [/dopamina\s*salud|dopamina\s*buena|receta/, "dopamina_menu"],
+    [/ma[ñn]ana|despertar|primera\s*hora/, "tips_manana"],
+    [/noche|antes\s*de\s*dormir|nocturna/, "tips_noche"],
+    [/estudi|examen|deberes|tarea/, "estudio"],
+    [/reto|challenge|7\s*d[ií]as|desaf[ií]o/, "reto_7_dias"],
+    [/dopamina/, "dopamina"],
+  ];
+
+  for (const [regex, key] of rules) {
+    if (regex.test(lower) && PREDEFINED_RESPONSES[key]) {
+      return PREDEFINED_RESPONSES[key];
+    }
+  }
+
+  return "¡Hola! Puedo ayudarte con muchos temas 😊:\n\n- 🧠 **Dopamina fácil** y cómo te afecta\n- ⚡ **Sobreestimulación** digital\n- 🎯 **Actividades** y **hobbies** offline\n- 😴 **Sueño** y pantallas\n- 🎯 **Concentración** y estudio\n- 😰 **Ansiedad** digital y FOMO\n- 📱 **Redes sociales** y autoestima\n- 🧘 **Meditación** y ejercicio\n- 🔄 **Hábitos** saludables\n- 🏆 **Reto de 7 días** detox\n\n¡Pregúntame lo que quieras!";
+}
+
+export default function ChatbotPage() {
+  const [messages, setMessages] = useState<Message[]>([
+    { role: "bot", content: "¡Hola! 👋 Soy tu asistente de bienestar digital. Puedo sugerirte actividades, hobbies y explicarte todo sobre la dopamina fácil y la sobreestimulación. ¿Qué te gustaría saber?" },
+  ]);
+  const [input, setInput] = useState("");
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
+  }, [messages]);
+
+  const handleSend = (text: string) => {
+    if (!text.trim()) return;
+    const userMsg: Message = { role: "user", content: text };
+    const botMsg: Message = { role: "bot", content: getResponse(text) };
+    setMessages((prev) => [...prev, userMsg, botMsg]);
+    setInput("");
+  };
+
+  const handleQuickOption = (key: string) => {
+    const option = QUICK_OPTIONS.find((o) => o.key === key);
+    if (!option) return;
+    const userMsg: Message = { role: "user", content: option.label };
+    const botMsg: Message = { role: "bot", content: PREDEFINED_RESPONSES[key] };
+    setMessages((prev) => [...prev, userMsg, botMsg]);
+  };
+
+  return (
+    <div className="min-h-screen bg-background pb-24 flex flex-col">
+      <StarField count={40} />
+
+      <header className="relative z-10 pt-8 pb-4 px-6">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center">
+            <Bot className="w-5 h-5 text-primary-foreground" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold text-foreground">Asistente</h1>
+            <p className="text-sm text-muted-foreground">Tu guía de bienestar digital</p>
+          </div>
+        </div>
+      </header>
+
+      {/* Chat area */}
+      <div ref={scrollRef} className="relative z-10 flex-1 overflow-y-auto px-4 space-y-3 pb-4">
+        {messages.map((msg, i) => (
+          <div key={i} className={`flex gap-2 ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
+            {msg.role === "bot" && (
+              <div className="w-7 h-7 rounded-full bg-primary/20 flex items-center justify-center flex-shrink-0 mt-1">
+                <Bot className="w-4 h-4 text-primary" />
+              </div>
+            )}
+            <div
+              className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm whitespace-pre-line ${
+                msg.role === "user"
+                  ? "bg-primary text-primary-foreground rounded-br-md"
+                  : "bg-card border border-border/50 text-foreground rounded-bl-md"
+              }`}
+            >
+              {msg.content.split(/(\*\*.*?\*\*)/).map((part, j) =>
+                part.startsWith("**") && part.endsWith("**") ? (
+                  <strong key={j}>{part.slice(2, -2)}</strong>
+                ) : (
+                  <span key={j}>{part}</span>
+                )
+              )}
+            </div>
+            {msg.role === "user" && (
+              <div className="w-7 h-7 rounded-full bg-secondary/20 flex items-center justify-center flex-shrink-0 mt-1">
+                <User className="w-4 h-4 text-secondary" />
+              </div>
+            )}
+          </div>
+        ))}
+
+        {/* Quick options */}
+        {messages.length <= 1 && (
+          <div className="flex flex-wrap gap-2 pt-2">
+            {QUICK_OPTIONS.map((opt) => (
+              <button
+                key={opt.key}
+                onClick={() => handleQuickOption(opt.key)}
+                className="px-3 py-2 rounded-full text-xs font-medium bg-card border border-border/50 text-foreground hover:border-primary/50 transition-colors"
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Input */}
+      <div className="relative z-10 px-4 pb-20">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleSend(input);
+          }}
+          className="flex gap-2"
+        >
+          <Input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="Escribe tu pregunta..."
+            className="flex-1 h-12 rounded-full px-5"
+          />
+          <Button type="submit" size="icon" className="h-12 w-12 rounded-full">
+            <Send className="w-5 h-5" />
+          </Button>
+        </form>
+      </div>
+
+      <BottomNav />
+    </div>
+  );
+}
+
+
+import { useEffect, useState } from "react";
+import StarField from "@/components/StarField";
+import BottomNav from "@/components/BottomNav";
+import GalaxyMap from "@/components/GalaxyMap";
+import { Sparkles, Star } from "lucide-react";
+import { loadProgress, GalaxyProgress } from "@/utils/progressStorage";
+
+export default function GalaxyPage() {
+  const [progress, setProgress] = useState<GalaxyProgress>({ completedChallenges: 0, stars: 1, planets: 0 });
+
+  useEffect(() => {
+    setProgress(loadProgress());
+  }, []);
+
+  return (
+    <div className="min-h-screen bg-background pb-24">
+      <StarField count={80} />
+
+      <header className="relative z-10 pt-8 pb-4 px-6">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-secondary to-cosmic-pink flex items-center justify-center">
+            <Sparkles className="w-5 h-5 text-secondary-foreground" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold text-foreground">Tu Galaxia</h1>
+            <p className="text-sm text-muted-foreground">{progress.stars} estrellas · {progress.planets} planetas</p>
+          </div>
+        </div>
+      </header>
+
+      {/* Stats */}
+      <section className="relative z-10 px-6 mb-6">
+        <div className="flex gap-4">
+          <div className="flex-1 bg-card/60 backdrop-blur-sm rounded-xl p-4 border border-cosmic-gold/20 text-center">
+            <Star className="w-6 h-6 text-cosmic-gold mx-auto mb-2" />
+            <p className="text-2xl font-bold text-foreground">{progress.stars}</p>
+            <p className="text-xs text-muted-foreground">Estrellas</p>
+          </div>
+          <div className="flex-1 bg-card/60 backdrop-blur-sm rounded-xl p-4 border border-secondary/20 text-center">
+            <span className="text-2xl block mb-2">🪐</span>
+            <p className="text-2xl font-bold text-foreground">{progress.planets}</p>
+            <p className="text-xs text-muted-foreground">Planetas</p>
+          </div>
+        </div>
+      </section>
+
+      {/* Galaxy Map */}
+      <section className="relative z-10 px-4">
+        <GalaxyMap 
+          completedChallenges={progress.completedChallenges}
+          stars={progress.stars}
+          planets={progress.planets}
+        />
+      </section>
+
+      <BottomNav />
+    </div>
+  );
+}
+
+
+import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import StarField from "@/components/StarField";
+import BottomNav from "@/components/BottomNav";
+import { Sparkles, Compass, Users, ChevronRight, Star, Trophy, Clock } from "lucide-react";
+import { loadProgress } from "@/utils/progressStorage";
+
+export default function HomePage() {
+  const [progress, setProgress] = useState({ completedChallenges: 0, stars: 1, planets: 0 });
+
+  useEffect(() => {
+    const saved = loadProgress();
+    if (saved) setProgress(saved);
+  }, []);
+
+  return (
+    <div className="min-h-screen bg-background pb-24">
+      <StarField count={50} />
+
+      <header className="relative z-10 pt-12 pb-8 px-6 text-center">
+        <div className="w-24 h-24 mx-auto mb-6 rounded-full bg-gradient-to-br from-primary via-secondary to-cosmic-pink p-1 animate-float">
+          <div className="w-full h-full rounded-full bg-card flex items-center justify-center text-3xl">❤️</div>
+        </div>
+        <h1 className="text-3xl font-bold text-foreground mb-2">
+          Bienvenido a{" "}
+          <span className="bg-gradient-to-r from-primary via-secondary to-cosmic-pink bg-clip-text text-transparent">F-dopamine</span>
+        </h1>
+        <p className="text-muted-foreground max-w-xs mx-auto">
+          Reduce la sobreestimulación digital y construye tu galaxia personal
+        </p>
+      </header>
+
+      <section className="relative z-10 px-6 mb-8">
+        <div className="grid grid-cols-3 gap-3">
+          <div className="bg-card/60 backdrop-blur-sm rounded-2xl p-4 border border-border/50 text-center">
+            <div className="w-10 h-10 mx-auto mb-2 rounded-full bg-cosmic-gold/20 flex items-center justify-center">
+              <Star className="w-5 h-5 text-cosmic-gold" />
+            </div>
+            <p className="text-xl font-bold text-foreground">{progress.stars}</p>
+            <p className="text-xs text-muted-foreground">Estrellas</p>
+          </div>
+          <div className="bg-card/60 backdrop-blur-sm rounded-2xl p-4 border border-border/50 text-center">
+            <div className="w-10 h-10 mx-auto mb-2 rounded-full bg-primary/20 flex items-center justify-center">
+              <Trophy className="w-5 h-5 text-primary" />
+            </div>
+            <p className="text-xl font-bold text-foreground">{progress.completedChallenges}</p>
+            <p className="text-xs text-muted-foreground">Retos</p>
+          </div>
+          <div className="bg-card/60 backdrop-blur-sm rounded-2xl p-4 border border-border/50 text-center">
+            <div className="w-10 h-10 mx-auto mb-2 rounded-full bg-secondary/20 flex items-center justify-center">
+              <Clock className="w-5 h-5 text-secondary" />
+            </div>
+            <p className="text-xl font-bold text-foreground">{progress.planets}</p>
+            <p className="text-xs text-muted-foreground">Planetas</p>
+          </div>
+        </div>
+      </section>
+
+      <section className="relative z-10 px-6 mb-8">
+        <Link to="/challenges" className="block">
+          <div className="bg-gradient-to-br from-card to-card/50 rounded-2xl p-5 border border-primary/30 shadow-lg shadow-primary/10">
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-xs font-medium text-primary uppercase tracking-wide">Próximo reto</span>
+              <ChevronRight className="w-5 h-5 text-muted-foreground" />
+            </div>
+            <h3 className="text-lg font-bold text-foreground mb-1">
+              {progress.completedChallenges === 0 ? "Comienza tu aventura" : `Nivel ${progress.completedChallenges + 1}`}
+            </h3>
+            <p className="text-sm text-muted-foreground mb-4">Mantén la app abierta sin distracciones</p>
+            <div className="flex items-center gap-2">
+              <div className="flex -space-x-1">
+                <div className="w-6 h-6 rounded-full bg-cosmic-gold flex items-center justify-center text-xs">⭐</div>
+                <div className="w-6 h-6 rounded-full bg-secondary flex items-center justify-center text-xs">🪐</div>
+              </div>
+              <span className="text-xs text-muted-foreground">+1 planeta a tu galaxia</span>
+            </div>
+          </div>
+        </Link>
+      </section>
+
+      <section className="relative z-10 px-6">
+        <h2 className="text-lg font-semibold text-foreground mb-4">Explora</h2>
+        <div className="space-y-3">
+          <Link to="/challenges">
+            <div className="flex items-center gap-4 bg-card/60 backdrop-blur-sm rounded-xl p-4 border border-border/50 hover:border-primary/30 transition-colors">
+              <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center">
+                <Compass className="w-6 h-6 text-primary" />
+              </div>
+              <div className="flex-1">
+                <h3 className="font-semibold text-foreground">Mapa de Retos</h3>
+                <p className="text-sm text-muted-foreground">Completa misiones de concentración</p>
+              </div>
+              <ChevronRight className="w-5 h-5 text-muted-foreground" />
+            </div>
+          </Link>
+          <Link to="/galaxy">
+            <div className="flex items-center gap-4 bg-card/60 backdrop-blur-sm rounded-xl p-4 border border-border/50 hover:border-secondary/30 transition-colors">
+              <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-secondary/20 to-secondary/5 flex items-center justify-center">
+                <Sparkles className="w-6 h-6 text-secondary" />
+              </div>
+              <div className="flex-1">
+                <h3 className="font-semibold text-foreground">Tu Galaxia</h3>
+                <p className="text-sm text-muted-foreground">Visualiza tu progreso espacial</p>
+              </div>
+              <ChevronRight className="w-5 h-5 text-muted-foreground" />
+            </div>
+          </Link>
+          <Link to="/social">
+            <div className="flex items-center gap-4 bg-card/60 backdrop-blur-sm rounded-xl p-4 border border-border/50 hover:border-cosmic-pink/30 transition-colors">
+              <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-cosmic-pink/20 to-cosmic-pink/5 flex items-center justify-center">
+                <Users className="w-6 h-6 text-cosmic-pink" />
+              </div>
+              <div className="flex-1">
+                <h3 className="font-semibold text-foreground">Social</h3>
+                <p className="text-sm text-muted-foreground">Conecta con amigos</p>
+              </div>
+              <ChevronRight className="w-5 h-5 text-muted-foreground" />
+            </div>
+          </Link>
+        </div>
+      </section>
+
+      <BottomNav />
+    </div>
+  );
+}
+
+
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import StarField from "@/components/StarField";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Mail, Lock, Chrome } from "lucide-react";
+
+export default function LoginPage() {
+  const navigate = useNavigate();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+
+  const handleLogin = (e: React.FormEvent) => {
+    e.preventDefault();
+    localStorage.setItem("fdopamine-user", JSON.stringify({ email, name: email.split("@")[0] }));
+    navigate("/");
+  };
+
+  const handleGoogleLogin = () => {
+    localStorage.setItem("fdopamine-user", JSON.stringify({ email: "user@gmail.com", name: "Explorador" }));
+    navigate("/");
+  };
+
+  return (
+    <div className="min-h-screen bg-background flex flex-col items-center justify-center px-6">
+      <StarField count={80} />
+
+      <div className="relative z-10 w-full max-w-sm">
+        {/* Logo */}
+        <div className="text-center mb-10">
+          <div className="w-20 h-20 mx-auto mb-4 rounded-full bg-gradient-to-br from-primary via-secondary to-cosmic-pink p-1 animate-float">
+            <div className="w-full h-full rounded-full bg-card flex items-center justify-center text-3xl">🚀</div>
+          </div>
+          <h1 className="text-3xl font-bold">
+            <span className="bg-gradient-to-r from-primary via-secondary to-cosmic-pink bg-clip-text text-transparent">
+              F-dopamine
+            </span>
+          </h1>
+          <p className="text-muted-foreground text-sm mt-2">Construye tu galaxia interior</p>
+        </div>
+
+        {/* Google login */}
+        <Button
+          onClick={handleGoogleLogin}
+          variant="outline"
+          className="w-full h-12 mb-4 text-sm font-semibold gap-3"
+        >
+          <Chrome className="w-5 h-5" />
+          Continuar con Google
+        </Button>
+
+        <div className="flex items-center gap-3 my-6">
+          <div className="flex-1 h-px bg-border" />
+          <span className="text-xs text-muted-foreground uppercase tracking-wider">o con email</span>
+          <div className="flex-1 h-px bg-border" />
+        </div>
+
+        {/* Email login */}
+        <form onSubmit={handleLogin} className="space-y-3">
+          <div className="relative">
+            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Input
+              type="email"
+              placeholder="tu@email.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="pl-10 h-12"
+              required
+            />
+          </div>
+          <div className="relative">
+            <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Input
+              type="password"
+              placeholder="Contraseña"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="pl-10 h-12"
+              required
+            />
+          </div>
+          <Button type="submit" className="w-full h-12 font-semibold">
+            Iniciar sesión
+          </Button>
+        </form>
+
+        <p className="text-center text-xs text-muted-foreground mt-6">
+          ¿No tienes cuenta?{" "}
+          <button onClick={handleGoogleLogin} className="text-primary hover:underline">
+            Regístrate gratis
+          </button>
+        </p>
+      </div>
+    </div>
+  );
+}
+
+import { useLocation } from "react-router-dom";
+import { useEffect } from "react";
+
+const NotFound = () => {
+  const location = useLocation();
+
+  useEffect(() => {
+    console.error("404 Error: User attempted to access non-existent route:", location.pathname);
+  }, [location.pathname]);
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-muted">
+      <div className="text-center">
+        <h1 className="mb-4 text-4xl font-bold">404</h1>
+        <p className="mb-4 text-xl text-muted-foreground">Oops! Page not found</p>
+        <a href="/" className="text-primary underline hover:text-primary/90">
+          Return to Home
+        </a>
+      </div>
+    </div>
+  );
+};
+
+export default NotFound;
+
+import { useEffect, useState } from "react";
+import StarField from "@/components/StarField";
+import BottomNav from "@/components/BottomNav";
+import { Users, MessageCircle, Mail, UserPlus, Trophy, Star, Crown } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { loadProgress } from "@/utils/progressStorage";
+
+interface Friend {
+  name: string;
+  avatar: string;
+  stars: number;
+  planets: number;
+  currentChallenge: number;
+}
+
+const MOCK_FRIENDS: Friend[] = [
+  { name: "Luna", avatar: "🧑‍🚀", stars: 3, planets: 12, currentChallenge: 8 },
+  { name: "Orion", avatar: "👨‍🚀", stars: 2, planets: 9, currentChallenge: 6 },
+  { name: "Nova", avatar: "👩‍🚀", stars: 4, planets: 15, currentChallenge: 10 },
+  { name: "Cosmos", avatar: "🌟", stars: 1, planets: 4, currentChallenge: 3 },
+];
+
+function getRankingData(friends: Friend[], myProgress: { stars: number; planets: number; currentChallenge: number; name: string }) {
+  const all = [
+    ...friends.map((f) => ({ name: f.name, avatar: f.avatar, stars: f.stars, planets: f.planets, total: f.stars + f.planets, isMe: false })),
+    { name: myProgress.name, avatar: "🫵", stars: myProgress.stars, planets: myProgress.planets, total: myProgress.stars + myProgress.planets, isMe: true },
+  ];
+  all.sort((a, b) => b.total - a.total);
+  return all.slice(0, 3);
+}
+
+const medalColors = [
+  "from-cosmic-gold to-amber-600",
+  "from-gray-300 to-gray-500",
+  "from-amber-700 to-amber-900",
+];
+const medalIcons = ["🥇", "🥈", "🥉"];
+
+export default function SocialPage() {
+  const [progress, setProgress] = useState({ completedChallenges: 0, stars: 1, planets: 0 });
+
+  useEffect(() => {
+    setProgress(loadProgress());
+  }, []);
+
+  const myData = {
+    name: "Tú",
+    stars: progress.stars,
+    planets: progress.planets,
+    currentChallenge: progress.completedChallenges + 1,
+  };
+
+  const ranking = getRankingData(MOCK_FRIENDS, myData);
+
+  return (
+    <div className="min-h-screen bg-background pb-24">
+      <StarField count={60} />
+
+      <header className="relative z-10 pt-8 pb-4 px-6">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-cosmic-pink to-secondary flex items-center justify-center">
+            <Users className="w-5 h-5 text-secondary-foreground" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold text-foreground">Social</h1>
+            <p className="text-sm text-muted-foreground">Ranking y amigos</p>
+          </div>
+        </div>
+      </header>
+
+      <main className="relative z-10 px-6 space-y-6">
+        {/* Ranking Top 3 */}
+        <section>
+          <div className="flex items-center gap-2 mb-4">
+            <Trophy className="w-5 h-5 text-cosmic-gold" />
+            <h2 className="text-lg font-semibold text-foreground">Top 3 Ranking</h2>
+          </div>
+          <div className="space-y-3">
+            {ranking.map((player, i) => (
+              <div
+                key={player.name}
+                className={`flex items-center gap-4 rounded-xl p-4 border ${
+                  player.isMe
+                    ? "bg-primary/10 border-primary/30"
+                    : "bg-card/60 backdrop-blur-sm border-border/50"
+                }`}
+              >
+                <div className={`w-10 h-10 rounded-full bg-gradient-to-br ${medalColors[i]} flex items-center justify-center text-lg`}>
+                  {medalIcons[i]}
+                </div>
+                <div className="flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xl">{player.avatar}</span>
+                    <span className="font-semibold text-foreground">
+                      {player.name} {player.isMe && <span className="text-xs text-primary">(tú)</span>}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
+                    <span className="flex items-center gap-1">
+                      <Star className="w-3 h-3 text-cosmic-gold" /> {player.stars}
+                    </span>
+                    <span>🪐 {player.planets}</span>
+                    <span className="font-semibold text-foreground/80">Total: {player.total}</span>
+                  </div>
+                </div>
+                {i === 0 && <Crown className="w-6 h-6 text-cosmic-gold" />}
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Friends list */}
+        <section>
+          <h3 className="text-lg font-semibold text-foreground mb-4">Tus amigos</h3>
+          <div className="space-y-2">
+            {MOCK_FRIENDS.map((friend) => (
+              <div
+                key={friend.name}
+                className="flex items-center gap-3 bg-card/60 backdrop-blur-sm rounded-xl p-4 border border-border/50"
+              >
+                <span className="text-2xl">{friend.avatar}</span>
+                <div className="flex-1">
+                  <p className="font-semibold text-foreground">{friend.name}</p>
+                  <div className="flex items-center gap-3 text-xs text-muted-foreground mt-0.5">
+                    <span className="flex items-center gap-1">
+                      <Star className="w-3 h-3 text-cosmic-gold" /> {friend.stars} estrellas
+                    </span>
+                    <span>🪐 {friend.planets} planetas</span>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <span className="text-xs text-muted-foreground">Reto</span>
+                  <p className="text-sm font-bold text-primary">{friend.currentChallenge}/10</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Invite section */}
+        <section>
+          <div className="text-center mb-4">
+            <UserPlus className="w-8 h-8 text-cosmic-pink mx-auto mb-2" />
+            <p className="text-sm text-muted-foreground">Invita a más amigos</p>
+          </div>
+          <div className="space-y-2 max-w-xs mx-auto">
+            <Button
+              className="w-full h-12 bg-green-600 hover:bg-green-700 font-semibold"
+              onClick={() => {
+                const text = "¡Únete a F-dopamine! Construyamos nuestra galaxia juntos 🚀🌌";
+                window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+              }}
+            >
+              <MessageCircle className="w-5 h-5 mr-2" />
+              WhatsApp
+            </Button>
+            <Button
+              variant="outline"
+              className="w-full h-12 font-semibold"
+              onClick={() => {
+                const subject = "¡Únete a F-dopamine!";
+                const body = "Te invito a probar F-dopamine 🚀🌌";
+                window.open(`mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, "_blank");
+              }}
+            >
+              <Mail className="w-5 h-5 mr-2" />
+              Email
+            </Button>
+          </div>
+        </section>
+      </main>
+
+      <BottomNav />
+    </div>
+  );
+}
+
+
+import { useEffect, useState } from "react";
+import StarField from "@/components/StarField";
+import BottomNav from "@/components/BottomNav";
+import { Users, MessageCircle, Mail, UserPlus, Trophy, Star, Crown } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { loadProgress } from "@/utils/progressStorage";
+
+interface Friend {
+  name: string;
+  avatar: string;
+  stars: number;
+  planets: number;
+  currentChallenge: number;
+}
+
+const MOCK_FRIENDS: Friend[] = [
+  { name: "Luna", avatar: "🧑‍🚀", stars: 3, planets: 12, currentChallenge: 8 },
+  { name: "Orion", avatar: "👨‍🚀", stars: 2, planets: 9, currentChallenge: 6 },
+  { name: "Nova", avatar: "👩‍🚀", stars: 4, planets: 15, currentChallenge: 10 },
+  { name: "Cosmos", avatar: "🌟", stars: 1, planets: 4, currentChallenge: 3 },
+];
+
+function getRankingData(friends: Friend[], myProgress: { stars: number; planets: number; currentChallenge: number; name: string }) {
+  const all = [
+    ...friends.map((f) => ({ name: f.name, avatar: f.avatar, stars: f.stars, planets: f.planets, total: f.stars + f.planets, isMe: false })),
+    { name: myProgress.name, avatar: "🫵", stars: myProgress.stars, planets: myProgress.planets, total: myProgress.stars + myProgress.planets, isMe: true },
+  ];
+  all.sort((a, b) => b.total - a.total);
+  return all.slice(0, 3);
+}
+
+const medalColors = [
+  "from-cosmic-gold to-amber-600",
+  "from-gray-300 to-gray-500",
+  "from-amber-700 to-amber-900",
+];
+const medalIcons = ["🥇", "🥈", "🥉"];
+
+export default function SocialPage() {
+  const [progress, setProgress] = useState({ completedChallenges: 0, stars: 1, planets: 0 });
+
+  useEffect(() => {
+    setProgress(loadProgress());
+  }, []);
+
+  const myData = {
+    name: "Tú",
+    stars: progress.stars,
+    planets: progress.planets,
+    currentChallenge: progress.completedChallenges + 1,
+  };
+
+  const ranking = getRankingData(MOCK_FRIENDS, myData);
+
+  return (
+    <div className="min-h-screen bg-background pb-24">
+      <StarField count={60} />
+
+      <header className="relative z-10 pt-8 pb-4 px-6">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-cosmic-pink to-secondary flex items-center justify-center">
+            <Users className="w-5 h-5 text-secondary-foreground" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold text-foreground">Social</h1>
+            <p className="text-sm text-muted-foreground">Ranking y amigos</p>
+          </div>
+        </div>
+      </header>
+
+      <main className="relative z-10 px-6 space-y-6">
+        {/* Ranking Top 3 */}
+        <section>
+          <div className="flex items-center gap-2 mb-4">
+            <Trophy className="w-5 h-5 text-cosmic-gold" />
+            <h2 className="text-lg font-semibold text-foreground">Top 3 Ranking</h2>
+          </div>
+          <div className="space-y-3">
+            {ranking.map((player, i) => (
+              <div
+                key={player.name}
+                className={`flex items-center gap-4 rounded-xl p-4 border ${
+                  player.isMe
+                    ? "bg-primary/10 border-primary/30"
+                    : "bg-card/60 backdrop-blur-sm border-border/50"
+                }`}
+              >
+                <div className={`w-10 h-10 rounded-full bg-gradient-to-br ${medalColors[i]} flex items-center justify-center text-lg`}>
+                  {medalIcons[i]}
+                </div>
+                <div className="flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xl">{player.avatar}</span>
+                    <span className="font-semibold text-foreground">
+                      {player.name} {player.isMe && <span className="text-xs text-primary">(tú)</span>}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
+                    <span className="flex items-center gap-1">
+                      <Star className="w-3 h-3 text-cosmic-gold" /> {player.stars}
+                    </span>
+                    <span>🪐 {player.planets}</span>
+                    <span className="font-semibold text-foreground/80">Total: {player.total}</span>
+                  </div>
+                </div>
+                {i === 0 && <Crown className="w-6 h-6 text-cosmic-gold" />}
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Friends list */}
+        <section>
+          <h3 className="text-lg font-semibold text-foreground mb-4">Tus amigos</h3>
+          <div className="space-y-2">
+            {MOCK_FRIENDS.map((friend) => (
+              <div
+                key={friend.name}
+                className="flex items-center gap-3 bg-card/60 backdrop-blur-sm rounded-xl p-4 border border-border/50"
+              >
+                <span className="text-2xl">{friend.avatar}</span>
+                <div className="flex-1">
+                  <p className="font-semibold text-foreground">{friend.name}</p>
+                  <div className="flex items-center gap-3 text-xs text-muted-foreground mt-0.5">
+                    <span className="flex items-center gap-1">
+                      <Star className="w-3 h-3 text-cosmic-gold" /> {friend.stars} estrellas
+                    </span>
+                    <span>🪐 {friend.planets} planetas</span>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <span className="text-xs text-muted-foreground">Reto</span>
+                  <p className="text-sm font-bold text-primary">{friend.currentChallenge}/10</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Invite section */}
+        <section>
+          <div className="text-center mb-4">
+            <UserPlus className="w-8 h-8 text-cosmic-pink mx-auto mb-2" />
+            <p className="text-sm text-muted-foreground">Invita a más amigos</p>
+          </div>
+          <div className="space-y-2 max-w-xs mx-auto">
+            <Button
+              className="w-full h-12 bg-green-600 hover:bg-green-700 font-semibold"
+              onClick={() => {
+                const text = "¡Únete a F-dopamine! Construyamos nuestra galaxia juntos 🚀🌌";
+                window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+              }}
+            >
+              <MessageCircle className="w-5 h-5 mr-2" />
+              WhatsApp
+            </Button>
+            <Button
+              variant="outline"
+              className="w-full h-12 font-semibold"
+              onClick={() => {
+                const subject = "¡Únete a F-dopamine!";
+                const body = "Te invito a probar F-dopamine 🚀🌌";
+                window.open(`mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, "_blank");
+              }}
+            >
+              <Mail className="w-5 h-5 mr-2" />
+              Email
+            </Button>
+          </div>
+        </section>
+      </main>
+
+      <BottomNav />
+    </div>
+  );
+}
+
+
+
+export interface Challenge {
+  id: number;
+  title: string;
+  description: string;
+  tip: string;
+  duration: number; // seconds
+  reward: {
+    type: "planet" | "star";
+    name: string;
+    emoji: string;
+  };
+}
+
+export const challenges: Challenge[] = [
+  { id: 1, title: "Primer Respiro", description: "Mantén la app abierta durante 1 minuto sin tocar tu teléfono.", tip: "Respira profundamente y observa el temporizador.", duration: 60, reward: { type: "planet", name: "Mercurio Azul", emoji: "🪐" } },
+  { id: 2, title: "Silencio Digital", description: "2 minutos sin notificaciones. Pon el teléfono en modo avión.", tip: "El silencio es el primer paso hacia la calma.", duration: 120, reward: { type: "planet", name: "Venus Dorado", emoji: "🌍" } },
+  { id: 3, title: "Observa el Momento", description: "3 minutos observando tu entorno sin pantallas.", tip: "Nota 5 cosas que puedas ver a tu alrededor.", duration: 180, reward: { type: "planet", name: "Tierra Nova", emoji: "🌏" } },
+  { id: 4, title: "Respiración Guiada", description: "4 minutos de respiración consciente.", tip: "Inhala 4s, mantén 4s, exhala 4s.", duration: 240, reward: { type: "planet", name: "Marte Rojo", emoji: "🔴" } },
+  { id: 5, title: "Primera Estrella", description: "5 minutos de concentración total. ¡Ganarás una estrella!", tip: "Visualiza tu galaxia creciendo.", duration: 300, reward: { type: "star", name: "Estrella Polar", emoji: "⭐" } },
+  { id: 6, title: "Desconexión Total", description: "6 minutos completamente desconectado.", tip: "Apaga todas las notificaciones.", duration: 360, reward: { type: "planet", name: "Júpiter Gas", emoji: "🪐" } },
+  { id: 7, title: "Meditación Activa", description: "7 minutos de meditación caminando.", tip: "Camina despacio, siente cada paso.", duration: 420, reward: { type: "planet", name: "Saturno Anillado", emoji: "💫" } },
+  { id: 8, title: "Lectura Profunda", description: "8 minutos leyendo sin interrupciones.", tip: "Elige algo que te inspire.", duration: 480, reward: { type: "planet", name: "Urano Helado", emoji: "🌀" } },
+  { id: 9, title: "Creatividad Libre", description: "9 minutos haciendo algo creativo sin pantalla.", tip: "Dibuja, escribe o construye algo.", duration: 540, reward: { type: "planet", name: "Neptuno Azul", emoji: "🔵" } },
+  { id: 10, title: "Maestro Estelar", description: "10 minutos de concentración máxima. ¡Segunda estrella!", tip: "Ya eres un explorador espacial.", duration: 600, reward: { type: "star", name: "Estrella Sirio", emoji: "🌟" } },
+];
+
+
+
+
+
+
+
+
+
